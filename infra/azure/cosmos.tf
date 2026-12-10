@@ -49,7 +49,7 @@ resource "azurerm_cosmosdb_sql_role_assignment" "api" {
   resource_group_name = azurerm_resource_group.main.name
   account_name        = azurerm_cosmosdb_account.main.name
   role_definition_id  = "${azurerm_cosmosdb_account.main.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002"
-  principal_id        = azurerm_function_app_flex_consumption.api.identity[0].principal_id
+  principal_id        = azapi_resource.api.identity[0].principal_id
   scope               = azurerm_cosmosdb_account.main.id
 }
 

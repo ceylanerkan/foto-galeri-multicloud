@@ -97,8 +97,14 @@ jobs:
         run: |
           npm ci --omit=dev --no-audit --no-fund
           zip -qr "$RUNNER_TEMP/api.zip" host.json package.json src node_modules
-          az functionapp deployment source config-zip \
-            --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP" --src "$RUNNER_TEMP/api.zip"
+          # Yeni verilen storage yetkisinin yayilmasi birkac dakika surebilir: basarisizsa bekleyip tekrar dene
+          for attempt in 1 2 3 4; do
+            az functionapp deployment source config-zip \
+              --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP" --src "$RUNNER_TEMP/api.zip" && exit 0
+            echo "Deneme $attempt basarisiz, 60 sn bekleniyor"
+            sleep 60
+          done
+          exit 1
 
       # 4) Front end (Static Web Apps)
       - name: Front end derle
