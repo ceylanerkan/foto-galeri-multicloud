@@ -252,7 +252,7 @@ This is a one-person project.
 
 | Member | Contribution |
 |---|---|
-| _name_ | Everything: architecture, application code, Terraform, CI/CD, documentation and demo video |
+| Erkan Ceylan | Everything: architecture, application code, Terraform, CI/CD, documentation and demo video |
 
 ## Repository layout
 
