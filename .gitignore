@@ -42,3 +42,27 @@ terraform.rc
 # Optional: ignore plan files saved before destroying Terraform configuration
 # Uncomment the line below if you want to ignore planout files.
 # planout
+
+# --- Proje ---
+# Secret iceren yerel dosyalar
+.env
+.env.*
+!.env.example
+local.settings.json
+
+# Node / build ciktilari
+node_modules/
+dist/
+build/
+*.zip
+
+# Terraform plan ciktilari
+*.tfplan
+tfplan
+
+# Kisisel calisma notlari (abonelik/hesap ID'leri iceriyor) ve ajan icin odev metni
+CLAUDE.md
+ODEV_YONERGESI.md
+
+# Video cekim senaryosu, altyazi ve ham kayitlar (teslim edilen: README'deki video linki)
+video/
