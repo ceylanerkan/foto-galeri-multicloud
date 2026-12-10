@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Azure + AWS uzerinde calisan multi-cloud fotograf galerisi" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📷</text></svg>" />
+    <title>Foto Galeri</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">📷</span>
+        <span>Foto Galeri</span>
+      </div>
+      <div class="session">
+        <span id="user-name" class="user-name" hidden></span>
+        <button id="login-button" class="button primary" type="button" hidden>Microsoft ile giriş yap</button>
+        <button id="logout-button" class="button" type="button" hidden>Çıkış</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section id="welcome" class="welcome" hidden>
+        <h1>Fotoğraflarınız, iki bulutta.</h1>
+        <p>
+          Giriş yapın, bir fotoğraf yükleyin: dosya <strong>AWS S3</strong>'e gider, <strong>AWS Lambda</strong> küçük
+          resmini üretir, kayıtlar <strong>Azure Cosmos DB</strong>'de tutulur.
+        </p>
+      </section>
+
+      <section id="app" hidden>
+        <form id="upload-form" class="upload" autocomplete="off">
+          <label class="dropzone" for="file-input">
+            <input id="file-input" name="file" type="file" accept="image/jpeg,image/png,image/webp" required />
+            <span id="file-label">Fotoğraf seçin (JPEG, PNG, WebP · en fazla 10 MB)</span>
+          </label>
+          <button id="upload-button" class="button primary" type="submit">Yükle</button>
+        </form>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <div class="gallery-header">
+          <h2>Fotoğraflarım</h2>
+          <button id="refresh-button" class="button" type="button">Yenile</button>
+        </div>
+        <p id="empty" class="empty" hidden>Henüz fotoğraf yok. İlk fotoğrafınızı yükleyin.</p>
+        <ul id="gallery" class="gallery"></ul>
+      </section>
+    </main>
+
+    <footer class="footer">Azure Static Web Apps · Azure Functions · Cosmos DB · Key Vault · Entra ID · AWS S3 · AWS Lambda</footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
