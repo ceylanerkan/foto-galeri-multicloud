@@ -3,6 +3,8 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # Yalnizca belge degisikligi deploy baslatmaz (or. destroy sonrasi README guncellemesi)
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 
 permissions:

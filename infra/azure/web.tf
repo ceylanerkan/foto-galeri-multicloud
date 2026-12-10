@@ -7,4 +7,9 @@ resource "azurerm_static_web_app" "web" {
   sku_tier            = "Free"
   sku_size            = "Free"
   tags                = local.tags
+
+  lifecycle {
+    # Front end deploy adimi repo adresini ve dali kaynaga kendisi yazar
+    ignore_changes = [repository_url, repository_branch]
+  }
 }

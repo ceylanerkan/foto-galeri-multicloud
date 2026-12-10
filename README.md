@@ -6,7 +6,7 @@ The application is deliberately simple. The focus is the cloud architecture: ser
 
 | | |
 |---|---|
-| Live URL | _added after the first deploy_ |
+| Live URL | https://orange-sea-098634a0f.3.azurestaticapps.net (removed after the demo to avoid cost) |
 | Demo video | _added after recording_ |
 
 The user interface is in Turkish.
@@ -157,7 +157,7 @@ Terraform cannot create the storage for its own state or the identity that runs 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [pr.yml](.github/workflows/pr.yml) | Pull request to `main` | Lint, tests and build; gitleaks; `terraform fmt`, `validate` and `plan` for both stacks. The plan is posted as a comment on the pull request. |
-| [deploy.yml](.github/workflows/deploy.yml) | Merge to `main` | `terraform apply` on Azure, then AWS; deploys the API and the front end; runs a smoke test. |
+| [deploy.yml](.github/workflows/deploy.yml) | Merge to `main`, except for documentation-only changes | `terraform apply` on Azure, then AWS; deploys the API and the front end; runs a smoke test. |
 | [destroy.yml](.github/workflows/destroy.yml) | Started by hand, needs confirmation | `terraform destroy` on AWS, then Azure. |
 
 Until the Azure stack has been deployed once, the AWS plan on a pull request is shown as "skipped", because it depends on Azure outputs that do not exist yet.
@@ -252,7 +252,7 @@ This is a one-person project.
 
 | Member | Contribution |
 |---|---|
-| _name_ | Everything: architecture, application code, Terraform, CI/CD, documentation and demo video |
+| Erkan Ceylan | Everything: architecture, application code, Terraform, CI/CD, documentation and demo video |
 
 ## Repository layout
 
