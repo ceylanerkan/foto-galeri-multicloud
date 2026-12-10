@@ -1,0 +1,24 @@
+{
+  "name": "fotogaleri-thumbnail",
+  "version": "1.0.0",
+  "private": true,
+  "description": "S3 uploads/ olayi ile tetiklenen thumbnail Lambda'si",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1187.0",
+    "@aws-sdk/client-secrets-manager": "^3.1187.0",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

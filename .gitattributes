@@ -1,0 +1,7 @@
+* text=auto
+# Linux'ta (GitHub Actions) calisan betikler LF satir sonuyla kalmali
+*.sh text eol=lf
+*.yml text eol=lf
+*.tf text eol=lf
+# Windows betikleri
+*.ps1 text eol=crlf

@@ -1,0 +1,136 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # OIDC: Azure ve AWS'ye anahtarsiz giris
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  TF_IN_AUTOMATION: 'true'
+  ARM_USE_OIDC: 'true'
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_cosmos_reader_object_id: ${{ vars.COSMOS_READER_OBJECT_ID }}
+
+jobs:
+  deploy:
+    name: Altyapi + uygulama deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            api/package-lock.json
+            lambda/package-lock.json
+            frontend/package-lock.json
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Azure'a giris (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: AWS'ye giris (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Lambda paketini hazirla
+        run: bash scripts/build-lambda.sh
+
+      # 1) Azure once: AWS stack'i Azure'daki API/SWA adreslerine ve Key Vault'a ihtiyac duyar
+      - name: Terraform apply - Azure
+        working-directory: infra/azure
+        run: |
+          terraform init -input=false
+          terraform apply -input=false -auto-approve -lock-timeout=5m
+          terraform output -json > "$RUNNER_TEMP/azure-outputs.json"
+
+      # 2) AWS: S3, Lambda, IAM, Secrets Manager + cross-cloud secret'lari Key Vault'a yazar
+      - name: Terraform apply - AWS
+        working-directory: infra/aws
+        run: |
+          terraform init -input=false
+          terraform apply -input=false -auto-approve -lock-timeout=5m
+
+      - name: Azure ciktilarini oku
+        run: |
+          out="$RUNNER_TEMP/azure-outputs.json"
+          {
+            echo "RESOURCE_GROUP=$(jq -r .resource_group_name.value "$out")"
+            echo "FUNCTION_APP=$(jq -r .function_app_name.value "$out")"
+            echo "STATIC_WEB_APP=$(jq -r .static_web_app_name.value "$out")"
+            echo "API_BASE_URL=$(jq -r .api_base_url.value "$out")"
+            echo "WEB_URL=$(jq -r .web_url.value "$out")"
+            echo "VITE_TENANT_ID=$(jq -r .tenant_id.value "$out")"
+            echo "VITE_SPA_CLIENT_ID=$(jq -r .spa_client_id.value "$out")"
+            echo "VITE_API_SCOPE=$(jq -r .api_scope.value "$out")"
+            echo "VITE_API_BASE_URL=$(jq -r .api_base_url.value "$out")"
+          } >> "$GITHUB_ENV"
+
+      # 3) Backend API (Azure Functions, Flex Consumption)
+      - name: API deploy
+        working-directory: api
+        run: |
+          npm ci --omit=dev --no-audit --no-fund
+          zip -qr "$RUNNER_TEMP/api.zip" host.json package.json src node_modules
+          az functionapp deployment source config-zip \
+            --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP" --src "$RUNNER_TEMP/api.zip"
+
+      # 4) Front end (Static Web Apps)
+      - name: Front end derle
+        working-directory: frontend
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: SWA deployment token'ini al (repoda saklanmaz)
+        run: |
+          token=$(az staticwebapp secrets list --name "$STATIC_WEB_APP" --resource-group "$RESOURCE_GROUP" --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          echo "SWA_DEPLOYMENT_TOKEN=$token" >> "$GITHUB_ENV"
+
+      - name: Front end deploy
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ env.SWA_DEPLOYMENT_TOKEN }}
+          action: upload
+          app_location: frontend/dist
+          skip_app_build: true
+          skip_api_build: true
+
+      # 5) Duman testi: API ayakta, token'siz istek reddediliyor, site aciliyor
+      - name: Duman testi
+        run: |
+          curl -fsS --retry 12 --retry-delay 10 --retry-all-errors "$API_BASE_URL/api/health"
+          echo
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$API_BASE_URL/api/photos")
+          echo "Token'siz GET /api/photos -> HTTP $code"
+          test "$code" = "401"
+          curl -fsS -o /dev/null "$WEB_URL/"
+          echo "Site: $WEB_URL"

@@ -1,0 +1,159 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # OIDC: Azure ve AWS'ye anahtarsiz giris
+  pull-requests: write # terraform plan sonucunu PR'a yorum olarak yazmak icin
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  TF_IN_AUTOMATION: 'true'
+
+jobs:
+  code:
+    name: Lint ve test (${{ matrix.app }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, lambda, frontend]
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+        if: matrix.app != 'frontend'
+      - run: npm run build
+        if: matrix.app == 'frontend'
+
+  secrets:
+    name: Secret taramasi (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tum git gecmisi taranir
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  terraform:
+    name: Terraform fmt / validate / plan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      ARM_USE_OIDC: 'true'
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_cosmos_reader_object_id: ${{ vars.COSMOS_READER_OBJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: terraform fmt -check
+        run: terraform fmt -check -recursive -diff infra
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: lambda/package-lock.json
+
+      - name: Lambda paketini hazirla
+        run: bash scripts/build-lambda.sh
+
+      - name: Azure'a giris (OIDC)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: AWS'ye giris (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Azure - init / validate / plan
+        id: plan_azure
+        working-directory: infra/azure
+        run: |
+          terraform init -input=false
+          terraform validate -no-color
+          terraform plan -input=false -lock-timeout=5m -no-color | tee "$RUNNER_TEMP/plan-azure.txt"
+
+      # AWS stack'i Azure state'inin ciktilarini okur. Azure henuz kurulmadiysa (ilk PR veya destroy
+      # sonrasi) ciktilar yoktur ve AWS plani olusturulamaz: hata vermek yerine plan atlanir.
+      - name: Azure kurulu mu?
+        id: azure_state
+        working-directory: infra/azure
+        run: |
+          ready=$(terraform output -json | jq '["api_base_url", "web_url", "local_dev_origin", "photos_bucket_name", "key_vault_id", "key_vault_secret_names"] - keys | length == 0')
+          echo "ready=$ready" | tee -a "$GITHUB_OUTPUT"
+
+      - name: AWS - init / validate
+        working-directory: infra/aws
+        run: |
+          terraform init -input=false
+          terraform validate -no-color
+
+      - name: AWS - plan
+        id: plan_aws
+        if: steps.azure_state.outputs.ready == 'true'
+        working-directory: infra/aws
+        run: terraform plan -input=false -lock-timeout=5m -no-color 2>&1 | tee "$RUNNER_TEMP/plan-aws.txt"
+
+      - name: Plan'i PR'a yorum olarak yaz
+        if: always() && steps.plan_azure.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AZURE_OUTCOME: ${{ steps.plan_azure.outcome }}
+          AWS_OUTCOME: ${{ steps.plan_aws.outcome }}
+          AZURE_READY: ${{ steps.azure_state.outputs.ready }}
+        run: |
+          section() {
+            echo "<details><summary>$1 ($2)</summary>"
+            echo
+            echo '```'
+            if [ -f "$3" ]; then tail -c 28000 "$3"; else echo "$4"; fi
+            echo '```'
+            echo '</details>'
+          }
+          aws_note="(no output)"
+          if [ "$AZURE_READY" = "false" ]; then
+            aws_note="Skipped: the AWS stack reads outputs of the Azure stack, which is not deployed yet. The deploy workflow applies Azure first, then AWS."
+          fi
+          {
+            echo "### Terraform plan"
+            echo
+            echo "Azure: **${AZURE_OUTCOME}** · AWS: **${AWS_OUTCOME}** · commit ${GITHUB_SHA::7}"
+            echo
+            section "Azure (infra/azure)" "$AZURE_OUTCOME" "$RUNNER_TEMP/plan-azure.txt" "(no output)"
+            section "AWS (infra/aws)" "$AWS_OUTCOME" "$RUNNER_TEMP/plan-aws.txt" "$aws_note"
+          } > "$RUNNER_TEMP/plan-comment.md"
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/plan-comment.md" --edit-last --create-if-none

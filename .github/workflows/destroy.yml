@@ -1,0 +1,67 @@
+name: Destroy (elle)
+
+# Tum bulut kaynaklarini siler (once AWS, sonra Azure). Sadece elle baslatilir ve onay ister.
+# Bootstrap kaynaklari (state storage, OIDC kimlikleri) silinmez; README > Temizlik bolumune bak.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Onay icin "destroy" yazin'
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '22'
+  TF_IN_AUTOMATION: 'true'
+  ARM_USE_OIDC: 'true'
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_VAR_cosmos_reader_object_id: ${{ vars.COSMOS_READER_OBJECT_ID }}
+
+jobs:
+  destroy:
+    if: inputs.confirm == 'destroy'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Lambda paketini hazirla (Terraform hash'i icin gerekli)
+        run: bash scripts/build-lambda.sh
+
+      - name: Terraform destroy - AWS
+        working-directory: infra/aws
+        run: |
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve -lock-timeout=5m
+
+      - name: Terraform destroy - Azure
+        working-directory: infra/azure
+        run: |
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve -lock-timeout=5m
