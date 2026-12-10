@@ -30,38 +30,73 @@ resource "azurerm_service_plan" "api" {
   tags                = local.tags
 }
 
-resource "azurerm_function_app_flex_consumption" "api" {
-  name                = "func-${local.name}"
-  resource_group_name = azurerm_resource_group.main.name
-  location            = var.location
-  service_plan_id     = azurerm_service_plan.api.id
-
-  storage_container_type      = "blobContainer"
-  storage_container_endpoint  = "${azurerm_storage_account.func.primary_blob_endpoint}${azurerm_storage_container.deploy.name}"
-  storage_authentication_type = "SystemAssignedIdentity"
-
-  runtime_name           = "node"
-  runtime_version        = "22"
-  instance_memory_in_mb  = 512
-  maximum_instance_count = 40
-
-  https_only                                     = true
-  webdeploy_publish_basic_authentication_enabled = false
+# azurerm yerine azapi: azurerm_function_app_flex_consumption, managed identity secilse bile uygulamaya anahtarli bir
+# AzureWebJobsStorage ayari ekler ve host kendi storage'ina baglanamaz (hashicorp/terraform-provider-azurerm#29149).
+resource "azapi_resource" "api" {
+  type      = "Microsoft.Web/sites@2024-04-01"
+  name      = "func-${local.name}"
+  parent_id = azurerm_resource_group.main.id
+  location  = var.location
 
   identity {
     type = "SystemAssigned"
   }
 
-  site_config {
-    minimum_tls_version                    = "1.2"
-    application_insights_connection_string = azurerm_application_insights.main.connection_string
+  body = {
+    kind = "functionapp,linux"
+    properties = {
+      serverFarmId = azurerm_service_plan.api.id
+      httpsOnly    = true
 
-    cors {
-      allowed_origins = [local.web_origin, var.local_dev_origin]
+      functionAppConfig = {
+        deployment = {
+          storage = {
+            type           = "blobContainer"
+            value          = "${azurerm_storage_account.func.primary_blob_endpoint}${azurerm_storage_container.deploy.name}"
+            authentication = { type = "SystemAssignedIdentity" }
+          }
+        }
+        runtime = {
+          name    = "node"
+          version = "22"
+        }
+        scaleAndConcurrency = {
+          instanceMemoryMB     = 512
+          maximumInstanceCount = 40
+        }
+      }
+
+      siteConfig = {
+        minTlsVersion = "1.2"
+        cors          = { allowedOrigins = [local.web_origin, var.local_dev_origin] }
+        appSettings   = [for name, value in local.api_settings : { name = name, value = value }]
+      }
     }
   }
 
-  app_settings = {
+  ignore_casing          = true # Azure serverFarmId'yi farkli harflerle dondurur; sahte degisiklik gorunmesin
+  response_export_values = ["properties.defaultHostName"]
+  tags                   = local.tags
+}
+
+# Kullanici adi/parola ile kod yukleme kapali (deploy Entra ID token'i ile yapilir)
+resource "azapi_update_resource" "api_no_basic_auth" {
+  type      = "Microsoft.Web/sites/basicPublishingCredentialsPolicies@2024-04-01"
+  name      = "scm"
+  parent_id = azapi_resource.api.id
+  body      = { properties = { allow = false } }
+}
+
+# Ilk kurulum azurerm ile yapilmisti: uygulamayi silmeden azapi'ye tasi
+moved {
+  from = azurerm_function_app_flex_consumption.api
+  to   = azapi_resource.api
+}
+
+locals {
+  api_settings = {
+    APPLICATIONINSIGHTS_CONNECTION_STRING = azurerm_application_insights.main.connection_string
+
     # Host storage'a managed identity ile baglan (connection string yok)
     AzureWebJobsStorage__accountName = azurerm_storage_account.func.name
 
@@ -84,13 +119,11 @@ resource "azurerm_function_app_flex_consumption" "api" {
     AWS_SECRET_ACCESS_KEY = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=${local.kv_secret_names.aws_secret_access_key})"
     CALLBACK_SECRET       = "@Microsoft.KeyVault(VaultName=${azurerm_key_vault.main.name};SecretName=${local.kv_secret_names.callback_secret})"
   }
-
-  tags = local.tags
 }
 
 # Function App kendi storage'ina (kod paketi + host) erisebilsin
 resource "azurerm_role_assignment" "func_storage" {
   scope                = azurerm_storage_account.func.id
   role_definition_name = "Storage Blob Data Owner"
-  principal_id         = azurerm_function_app_flex_consumption.api.identity[0].principal_id
+  principal_id         = azapi_resource.api.identity[0].principal_id
 }

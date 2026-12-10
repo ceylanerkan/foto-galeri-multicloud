@@ -29,3 +29,6 @@ provider "azurerm" {
 }
 
 provider "azuread" {}
+
+# Yalnizca Function App icin (functions.tf); kimlik bilgilerini azurerm ile ayni ortamdan alir
+provider "azapi" {}

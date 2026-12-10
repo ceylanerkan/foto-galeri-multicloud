@@ -25,7 +25,7 @@ resource "azurerm_role_assignment" "kv_deployer" {
 resource "azurerm_role_assignment" "kv_api" {
   scope                = azurerm_key_vault.main.id
   role_definition_name = "Key Vault Secrets User"
-  principal_id         = azurerm_function_app_flex_consumption.api.identity[0].principal_id
+  principal_id         = azapi_resource.api.identity[0].principal_id
 }
 
 # RBAC atamalarinin yayilmasi birkac dakika surebilir; AWS stack hemen ardindan secret yazar.

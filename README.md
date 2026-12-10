@@ -131,6 +131,8 @@ All application resources on both clouds are created with Terraform. State is re
 | [infra/azure](infra/azure) | Azure Storage | Static Web App, Function App, Cosmos DB, Key Vault, Entra app registrations, role assignments, logging |
 | [infra/aws](infra/aws) | S3 with a lock file | S3 bucket and its policies, Lambda and its trigger, IAM role and user, Secrets Manager, the secrets in Key Vault |
 
+The Function App itself is defined with the `azapi` provider. The `azurerm` resource adds a key-based storage setting that conflicts with the managed identity ([known issue](https://github.com/hashicorp/terraform-provider-azurerm/issues/29149)).
+
 Azure is applied first, because the AWS stack needs the API address, the site address and the Key Vault. Destroy runs in the opposite order.
 
 ### Created by hand, and why
