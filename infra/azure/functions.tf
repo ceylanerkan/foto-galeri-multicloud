@@ -77,6 +77,11 @@ resource "azapi_resource" "api" {
   ignore_casing          = true # Azure serverFarmId'yi farkli harflerle dondurur; sahte degisiklik gorunmesin
   response_export_values = ["properties.defaultHostName"]
   tags                   = local.tags
+
+  lifecycle {
+    # Azure portali, uygulamanin sayfasi acilinca bu etiketi kendisi ekler (Application Insights baglantisi)
+    ignore_changes = [tags["hidden-link: /app-insights-resource-id"]]
+  }
 }
 
 # Kullanici adi/parola ile kod yukleme kapali (deploy Entra ID token'i ile yapilir)
