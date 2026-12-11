@@ -13,5 +13,5 @@ variable "lambda_zip_path" {
 variable "thumbnail_width" {
   description = "Thumbnail'in en fazla genisligi/yuksekligi (piksel)."
   type        = number
-  default     = 400
+  default     = 480
 }
