@@ -140,7 +140,8 @@ jobs:
             echo "<details><summary>$1 ($2)</summary>"
             echo
             echo '```'
-            if [ -f "$3" ]; then tail -c 28000 "$3"; else echo "$4"; fi
+            # "Refreshing state" gibi ilerleme satirlari atilir: yorumda yalnizca plan kalsin
+            if [ -f "$3" ]; then { grep -vE ': (Refreshing state|Reading|Still reading|Read complete after)' "$3" || true; } | tail -c 28000; else echo "$4"; fi
             echo '```'
             echo '</details>'
           }
