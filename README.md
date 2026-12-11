@@ -6,7 +6,7 @@ The application is deliberately simple. The focus is the cloud architecture: ser
 
 | | |
 |---|---|
-| Live URL | https://orange-sea-098634a0f.3.azurestaticapps.net (removed after the demo to avoid cost) |
+| Live URL | Not running any more: the environment was removed with `terraform destroy` right after the demo recording, as the assignment asks. The demo video shows it working, and [How to deploy](#how-to-deploy) recreates it. |
 | Demo video | https://www.youtube.com/watch?v=6y60ZZHQ7HQ (about 8 minutes, unlisted) |
 
 The user interface is in Turkish.
