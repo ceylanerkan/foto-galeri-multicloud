@@ -7,7 +7,7 @@ The application is deliberately simple. The focus is the cloud architecture: ser
 | | |
 |---|---|
 | Live URL | https://orange-sea-098634a0f.3.azurestaticapps.net (removed after the demo to avoid cost) |
-| Demo video | _added after recording_ |
+| Demo video | https://www.youtube.com/watch?v=6y60ZZHQ7HQ (about 8 minutes, unlisted) |
 
 The user interface is in Turkish.
 
@@ -222,10 +222,15 @@ The estimate is about **USD 0.50 per month** if the environment stays on, and it
 
 ### Actual cost
 
-_Screenshots from Azure Cost Management and AWS Billing are added after the demo._
+The screenshots below were taken on the recording day, 11 December 2026, with the whole environment deployed. They are frames from the demo video; personal details are masked.
 
-<!-- ![Azure cost](docs/cost-azure.png) -->
-<!-- ![AWS cost](docs/cost-aws.png) -->
+**Azure:** the budget `odev-butce` (USD 5 per month) shows USD 0.00 spent, with a forecast under USD 0.01. The portal shows USD 0.00 cost for this month and USD 200 of free credit still available.
+
+![Azure cost](docs/cost-azure.png)
+
+**AWS:** the budget "My Monthly Cost Budget" (USD 5 per month) shows USD 0.01 used. Billing shows USD 0.00 to pay, because all usage is covered by the free plan credits (USD 159.94 left).
+
+![AWS cost](docs/cost-aws.png)
 
 ## Clean-up
 
